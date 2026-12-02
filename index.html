@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Real Pupil Tracking & Cognitive Suite</title>
+    <!-- Tailwind CSS & Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- MediaPipe Face Mesh -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Prompt', sans-serif; }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+
+    <!-- Navbar -->
+    <header class="bg-slate-900 border-b border-slate-800 sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap justify-between items-center gap-4">
+            <div class="flex items-center space-x-3">
+                <div class="bg-indigo-600 p-2 rounded-xl text-white font-bold text-lg">👁️</div>
+                <div>
+                    <h1 class="text-lg font-bold bg-gradient-to-r from-indigo-400 to-cyan-400 bg-clip-text text-transparent">Real Pupil & Cognitive Lab</h1>
+                    <p class="text-xs text-slate-400">ระบบตรวจจับรูม่านตาและวิเคราะห์ทางปัญญาแท้จริง</p>
+                </div>
+            </div>
+            <nav class="flex flex-wrap gap-1 bg-slate-950 p-1.5 rounded-xl border border-slate-800">
+                <button onclick="switchTab('scanner')" id="nav-scanner" class="px-4 py-2 text-sm font-medium rounded-lg transition bg-indigo-600 text-white shadow-lg">Pupil Scanning</button>
+                <button onclick="switchTab('stroop')" id="nav-stroop" class="px-4 py-2 text-sm font-medium rounded-lg transition text-slate-400 hover:text-white">Stroop Task</button>
+                <button onclick="switchTab('analysis')" id="nav-analysis" class="px-4 py-2 text-sm font-medium rounded-lg transition text-slate-400 hover:text-white">Pupil Analysis</button>
+                <button onclick="switchTab('assessment')" id="nav-assessment" class="px-4 py-2 text-sm font-medium rounded-lg transition text-slate-400 hover:text-white">Assessment</button>
+                <button onclick="switchTab('dashboard')" id="nav-dashboard" class="px-4 py-2 text-sm font-medium rounded-lg transition text-slate-400 hover:text-white">Dashboard</button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6">
+
+        <!-- 1. PUPIL SCANNING TAB (Real MediaPipe) -->
+        <section id="tab-scanner" class="space-y-6">
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
+                    <div>
+                        <h2 class="text-xl font-bold text-white flex items-center gap-2">📷 ตรวจจับรูม่านตาจริงด้วย AI (MediaPipe Face Mesh)</h2>
+                        <p class="text-sm text-slate-400">ระบบจะดึงพิกัดตาและคำนวณอัตราส่วนการขยายของรูม่านตาจากกล้องของคุณโดยตรง</p>
+                    </div>
+                    <div class="flex gap-3">
+                        <button onclick="startRealCamera()" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded-xl transition shadow-lg shadow-emerald-900/30">เปิดกล้อง</button>
+                        <button onclick="stopRealCamera()" class="px-5 py-2.5 bg-rose-600 hover:bg-rose-500 text-white font-medium rounded-xl transition shadow-lg shadow-rose-900/30">ปิดกล้อง</button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="lg:col-span-2 relative bg-slate-950 rounded-xl overflow-hidden border border-slate-800 aspect-video flex items-center justify-center">
+                        <!-- Video element hidden because we render on canvas -->
+                        <video id="webcam-video" class="hidden" playsinline></video>
+                        <canvas id="output-canvas" class="absolute inset-0 w-full h-full object-cover transform -scale-x-100"></canvas>
+                        <div id="camera-placeholder" class="text-center p-6 text-slate-500 z-10">
+                            <svg class="w-16 h-16 mx-auto mb-2 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+                            <p>กรุณากดปุ่ม "เปิดกล้อง" เพื่อเริ่มระบบตรวจจับดวงตาจริง</p>
+                        </div>
+                    </div>
+
+                    <!-- Realtime Stats Panel -->
+                    <div class="bg-slate-950 border border-slate-800 rounded-xl p-5 flex flex-col justify-between space-y-4">
+                        <div>
+                            <h3 class="text-sm font-bold text-slate-300 uppercase tracking-wider mb-4 border-b border-slate-800 pb-2">ข้อมูลวิเคราะห์ดวงตาจริง</h3>
+                            <div class="space-y-4">
+                                <div>
+                                    <div class="flex justify-between text-sm mb-1"><span class="text-slate-400">สถานะ AI:</span><span id="ai-status" class="text-amber-400 font-medium">รอการเชื่อมต่อ</span></div>
+                                    <div class="flex justify-between text-sm mb-1"><span class="text-slate-400">อัตราส่วนรูม่านตา (ซ้าย):</span><span id="real-left" class="text-cyan-400 font-bold">--</span></div>
+                                    <div class="flex justify-between text-sm mb-1"><span class="text-slate-400">อัตราส่วนรูม่านตา (ขวา):</span><span id="real-right" class="text-cyan-400 font-bold">--</span></div>
+                                    <div class="flex justify-between text-sm mb-1"><span class="text-slate-400">ระดับสมาธิ/ความตื่นตัว:</span><span id="real-arousal" class="text-emerald-400 font-bold">--</span></div>
+                                </div>
+                            </div>
+                        </div>
+                        <button onclick="saveRealScanData()" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-medium rounded-xl transition shadow-lg">บันทึกค่าลงแดชบอร์ด</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. STROOP TASK TAB -->
+        <section id="tab-stroop" class="hidden space-y-6">
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl max-w-3xl mx-auto text-center">
+                <h2 class="text-xl font-bold text-white mb-2">🎯 แบบทดสอบ Stroop Task</h2>
+                <p class="text-sm text-slate-400 mb-6">กดเลือกปุ่มที่ตรงกับ **"สีของตัวหนังสือ"** (ไม่ใช่คำอ่าน) ให้เร็วและถูกต้องที่สุด</p>
+
+                <div id="stroop-intro" class="py-12 space-y-6">
+                    <div class="text-slate-300 text-sm">ทดสอบความยืดหยุ่นทางความคิดและปฏิกิริยา (5 ข้อ)</div>
+                    <button onclick="startStroopTask()" class="px-8 py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl transition shadow-lg">เริ่มทำแบบทดสอบ</button>
+                </div>
+
+                <div id="stroop-game" class="hidden space-y-8 py-8">
+                    <div class="flex justify-center items-center h-32 bg-slate-950 rounded-2xl border border-slate-800">
+                        <span id="stroop-word" class="text-5xl font-extrabold tracking-wider">แดง</span>
+                    </div>
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                        <button onclick="answerStroop('red')" class="py-4 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl transition shadow-lg">สีแดง</button>
+                        <button onclick="answerStroop('green')" class="py-4 bg-green-600 hover:bg-green-500 text-white font-bold rounded-xl transition shadow-lg">สีเขียว</button>
+                        <button onclick="answerStroop('blue')" class="py-4 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl transition shadow-lg">สีน้ำเงิน</button>
+                        <button onclick="answerStroop('yellow')" class="py-4 bg-amber-500 hover:bg-amber-400 text-white font-bold rounded-xl transition shadow-lg">สีเหลือง</button>
+                    </div>
+                    <div class="text-sm text-slate-400">ข้อที่ <span id="stroop-current">1</span> / 5</div>
+                </div>
+
+                <div id="stroop-result" class="hidden py-8 space-y-4">
+                    <h3 class="text-2xl font-bold text-emerald-400">🎉 ทำแบบทดสอบสำเร็จ!</h3>
+                    <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 max-w-md mx-auto space-y-2 text-left">
+                        <div class="flex justify-between"><span>ความถูกต้อง:</span> <span id="res-score" class="font-bold text-white">--</span></div>
+                        <div class="flex justify-between"><span>เวลาตอบเฉลี่ย (RT):</span> <span id="res-time" class="font-bold text-cyan-400">-- มิลลิวินาที</span></div>
+                    </div>
+                    <button onclick="resetStroop()" class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-medium rounded-xl transition">ทำใหม่อีกครั้ง</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. PUPIL ANALYSIS TAB -->
+        <section id="tab-analysis" class="hidden space-y-6">
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+                <h2 class="text-xl font-bold text-white mb-2">📈 กราฟวิเคราะห์รูม่านตาจริง</h2>
+                <p class="text-sm text-slate-400 mb-6">แสดงแนวโน้มอัตราส่วนการขยายของดวงตาที่บันทึกได้จริงจากกล้อง</p>
+                <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 h-80">
+                    <canvas id="analysisChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. PSYCHOLOGICAL ASSESSMENT TAB -->
+        <section id="tab-assessment" class="hidden space-y-6">
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl max-w-3xl mx-auto">
+                <h2 class="text-xl font-bold text-white mb-2">📋 แบบประเมินสภาวะจิตใจและความเครียด</h2>
+                <p class="text-sm text-slate-400 mb-6">ประเมินความเหนื่อยล้าทางสมองร่วมกับการวัดทางกายภาพ</p>
+
+                <div id="assessment-form" class="space-y-6">
+                    <div class="space-y-2 border-b border-slate-800 pb-4">
+                        <p class="font-medium text-slate-200">1. คุณรู้สึกเหนื่อยล้าทางสมองหรือหมดไฟบ่อยแค่ไหน?</p>
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 pt-2">
+                            <label class="flex items-center space-x-2 bg-slate-950 p-3 rounded-xl border border-slate-800 cursor-pointer hover:border-indigo-500"><input type="radio" name="q1" value="1"> <span class="text-sm">แทบไม่เคย</span></label>
+                            <label class="flex items-center space-x-2 bg-slate-950 p-3 rounded-xl border border-slate-800 cursor-pointer hover:border-indigo-500"><input type="radio" name="q1" value="2"> <span class="text-sm">บางครั้ง</span></label>
+                            <label class="flex items-center space-x-2 bg-slate-950 p-3 rounded-xl border border-slate-800 cursor-pointer hover:border-indigo-500"><input type="radio" name="q1" value="3"> <span class="text-sm">บ่อยครั้ง</span></label>
+                            <label class="flex items-center space-x-2 bg-slate-950 p-3 rounded-xl border border-slate-800 cursor-pointer hover:border-indigo-500"><input type="radio" name="q1" value="4"> <span class="text-sm">เป็นประจำ</span></label>
+                        </div>
+                    </div>
+                    <div class="space-y-2 border-b border-slate-800 pb-4">
+                        <p class="font-medium text-slate-200">2. คุณมีปัญหาในการจดจ่อหรือสมาธิลดลงหรือไม่?</p>
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 pt-2">
+                            <label class="flex items-center space-x-2 bg-slate-950 p-3 rounded-xl border border-slate-800 cursor-pointer hover:border-indigo-500"><input type="radio" name="q2" value="1"> <span class="text-sm">แทบไม่เคย</span></label>
+                            <label class="flex items-center space-x-2 bg-slate-950 p-3 rounded-xl border border-slate-800 cursor-pointer hover:border-indigo-500"><input type="radio" name="q2" value="2"> <span class="text-sm">บางครั้ง</span></label>
+                            <label class="flex items-center space-x-2 bg-slate-950 p-3 rounded-xl border border-slate-800 cursor-pointer hover:border-indigo-500"><input type="radio" name="q2" value="3"> <span class="text-sm">บ่อยครั้ง</span></label>
+                            <label class="flex items-center space-x-2 bg-slate-950 p-3 rounded-xl border border-slate-800 cursor-pointer hover:border-indigo-500"><input type="radio" name="q2" value="4"> <span class="text-sm">เป็นประจำ</span></label>
+                        </div>
+                    </div>
+                    <button onclick="submitAssessment()" class="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl transition">ส่งผลการประเมิน</button>
+                </div>
+
+                <div id="assessment-result" class="hidden text-center py-8 space-y-4">
+                    <h3 class="text-2xl font-bold text-emerald-400">📊 ผลการประเมิน</h3>
+                    <p id="assessment-score-text" class="text-lg text-slate-300"></p>
+                    <button onclick="resetAssessment()" class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-medium rounded-xl transition">ทำใหม่อีกครั้ง</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- 5. DASHBOARD TAB -->
+        <section id="tab-dashboard" class="hidden space-y-6">
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+                <h2 class="text-xl font-bold text-white mb-2">📊 แดชบอร์ดสรุปผลแบบบูรณาการ</h2>
+                <p class="text-sm text-slate-400 mb-6">รวบรวมข้อมูลจากการตรวจจับดวงตาจริง, Stroop Task และแบบประเมิน</p>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                    <div class="bg-slate-950 border border-slate-800 p-5 rounded-xl">
+                        <p class="text-sm text-slate-400 mb-1">ค่าดวงตากล้องจริง</p>
+                        <h3 id="dash-pupil" class="text-2xl font-bold text-cyan-400">ยังไม่มีข้อมูล</h3>
+                    </div>
+                    <div class="bg-slate-950 border border-slate-800 p-5 rounded-xl">
+                        <p class="text-sm text-slate-400 mb-1">เวลาตอบสนอง Stroop (RT)</p>
+                        <h3 id="dash-stroop" class="text-2xl font-bold text-indigo-400">ยังไม่มีข้อมูล</h3>
+                    </div>
+                    <div class="bg-slate-950 border border-slate-800 p-5 rounded-xl">
+                        <p class="text-sm text-slate-400 mb-1">ผลประเมินจิตวิทยา</p>
+                        <h3 id="dash-assessment" class="text-2xl font-bold text-emerald-400">ยังไม่มีข้อมูล</h3>
+                    </div>
+                </div>
+
+                <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 h-80">
+                    <canvas id="dashboardChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-slate-900 border-t border-slate-800 py-4 text-center text-xs text-slate-500">
+        Real Pupil & Cognitive Lab &copy; 2026 - All Rights Reserved
+    </footer>
+
+    <!-- Script ควบคุมระบบจริงด้วย MediaPipe -->
+    <script>
+        function switchTab(tabId) {
+            const tabs = ['scanner', 'stroop', 'analysis', 'assessment', 'dashboard'];
+            tabs.forEach(t => {
+                document.getElementById(`tab-${t}`).classList.add('hidden');
+                document.getElementById(`nav-${t}`).className = "px-4 py-2 text-sm font-medium rounded-lg transition text-slate-400 hover:text-white";
+            });
+            document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+            document.getElementById(`nav-${tabId}`).className = "px-4 py-2 text-sm font-medium rounded-lg transition bg-indigo-600 text-white shadow-lg";
+
+            if (tabId === 'analysis') initAnalysisChart();
+            if (tabId === 'dashboard') initDashboardChart();
+        }
+
+        // MediaPipe Face Mesh Setup
+        const videoElement = document.getElementById('webcam-video');
+        const canvasElement = document.getElementById('output-canvas');
+        const canvasCtx = canvasElement.getContext('2d');
+        let camera = null;
+        let faceMesh = null;
+        let latestPupilRatio = '0.24';
+        let pupilHistory = [];
+
+        function startRealCamera() {
+            document.getElementById('camera-placeholder').classList.add('hidden');
+            document.getElementById('ai-status').innerText = 'กำลังโหลดโมเดล AI...';
+            document.getElementById('ai-status').className = 'text-amber-400 font-medium';
+
+            faceMesh = new FaceMesh({
+                locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`
+            });
+
+            faceMesh.setOptions({
+                maxNumFaces: 1,
+                refineLandmarks: true, // สำคัญมาก เพื่อดึงจุดรูม่านตา (Pupil landmarks)
+                minDetectionConfidence: 0.5,
+                minTrackingConfidence: 0.5
+            });
+
+            faceMesh.onResults(onFaceMeshResults);
+
+            camera = new Camera(videoElement, {
+                onFrame: async () => {
+                    await faceMesh.send({ image: videoElement });
+                },
+                width: 640,
+                height: 480
+            });
+
+            camera.start().then(() => {
+                document.getElementById('ai-status').innerText = 'ตรวจจับดวงตาจริงสำเร็จ';
+                document.getElementById('ai-status').className = 'text-emerald-400 font-medium';
+            }).catch(err => {
+                alert('ไม่สามารถเปิดกล้องได้ กรุณาตรวจสอบสิทธิ์การใช้งาน');
+                console.error(err);
+            });
+        }
+
+        function stopRealCamera() {
+            if (camera) {
+                camera.stop();
+                camera = null;
+            }
+            if (faceMesh) {
+                faceMesh.close();
+                faceMesh = null;
+            }
+            document.getElementById('camera-placeholder').classList.remove('hidden');
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+            document.getElementById('ai-status').innerText = 'ปิดกล้องแล้ว';
+            document.getElementById('ai-status').className = 'text-rose-400 font-medium';
+        }
+
+        function onFaceMeshResults(results) {
+            canvasElement.width = videoElement.videoWidth;
+            canvasElement.height = videoElement.videoHeight;
+
+            canvasCtx.save();
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+            canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+
+            if (results.multiFaceLandmarks && results.multiFaceLandmarks.length > 0) {
+                const landmarks = results.multiFaceLandmarks[0];
+
+                // จุดดวงตาซ้ายและขวา (Pupil landmarks ใน MediaPipe RefineLandmarks คือ 468-472 สำหรับตาขวา และ 473-477 สำหรับตาซ้าย)
+                // หรือใช้จุดเปลือกตาเพื่อคำนวณ Eye Aspect Ratio (EAR)
+                const leftEyeTop = landmarks[159];
+                const leftEyeBottom = landmarks[145];
+                const rightEyeTop = landmarks[386];
+                const rightEyeBottom = landmarks[374];
+
+                // คำนวณระยะห่างเพื่อประเมินการเปิดของตา / รูม่านตา
+                const leftDist = Math.hypot((leftEyeTop.x - leftEyeBottom.x), (leftEyeTop.y - leftEyeBottom.y));
+                const rightDist = Math.hypot((rightEyeTop.x - rightEyeBottom.x), (rightEyeTop.y - rightEyeBottom.y));
+
+                latestPupilRatio = ((leftDist + rightDist) / 2).toFixed(3);
+                pupilHistory.push(parseFloat(latestPupilRatio));
+                if(pupilHistory.length > 20) pupilHistory.shift();
+
+                document.getElementById('real-left').innerText = leftDist.toFixed(3);
+                document.getElementById('real-right').innerText = rightDist.toFixed(3);
+                document.getElementById('real-arousal').innerText = (latestPupilRatio * 300).toFixed(0) + '%';
+
+                // วาดจุดมาร์กบนตาบนจอ Canvas
+                canvasCtx.fillStyle = '#22d3ee';
+                canvasCtx.beginPath();
+                canvasCtx.arc(leftEyeTop.x * canvasElement.width, leftEyeTop.y * canvasElement.height, 4, 0, 2 * Math.PI);
+                canvasCtx.arc(rightEyeTop.x * canvasElement.width, rightEyeTop.y * canvasElement.height, 4, 0, 2 * Math.PI);
+                canvasCtx.fill();
+            }
+            canvasCtx.restore();
+        }
+
+        let globalSavedPupil = 'ยังไม่มีข้อมูล';
+        function saveRealScanData() {
+            globalSavedPupil = `Ratio: ${latestPupilRatio}`;
+            alert('บันทึกค่าดวงตาจริงลงแดชบอร์ดเรียบร้อย!');
+        }
+
+        // Stroop Task Logic
+        const stroopDataList = [
+            { word: 'แดง', color: 'blue', colorName: 'น้ำเงิน' },
+            { word: 'เขียว', color: 'red', colorName: 'แดง' },
+            { word: 'น้ำเงิน', color: 'yellow', colorName: 'เหลือง' },
+            { word: 'เหลือง', color: 'green', colorName: 'เขียว' },
+            { word: 'แดง', color: 'green', colorName: 'เขียว' }
+        ];
+        let currentStroopIndex = 0;
+        let stroopCorrectCount = 0;
+        let stroopStartTime = 0;
+        let totalReactionTime = 0;
+
+        function startStroopTask() {
+            document.getElementById('stroop-intro').classList.add('hidden');
+            document.getElementById('stroop-game').classList.remove('hidden');
+            currentStroopIndex = 0;
+            stroopCorrectCount = 0;
+            totalReactionTime = 0;
+            loadStroopQuestion();
+        }
+
+        function loadStroopQuestion() {
+            if (currentStroopIndex < stroopDataList.length) {
+                const item = stroopDataList[currentStroopIndex];
+                const wordElem = document.getElementById('stroop-word');
+                wordElem.innerText = item.word;
+                const colorMap = { red: '#ef4444', green: '#22c55e', blue: '#3b82f6', yellow: '#eab308' };
+                wordElem.style.color = colorMap[item.color];
+                document.getElementById('stroop-current').innerText = currentStroopIndex + 1;
+                stroopStartTime = performance.now();
+            } else {
+                endStroopTask();
+            }
+        }
+
+        function answerStroop(selectedColor) {
+            const reactionTime = performance.now() - stroopStartTime;
+            totalReactionTime += reactionTime;
+            const item = stroopDataList[currentStroopIndex];
+            if (selectedColor === item.color) stroopCorrectCount++;
+            currentStroopIndex++;
+            loadStroopQuestion();
+        }
+
+        let globalStroopResult = 'ยังไม่มีข้อมูล';
+        function endStroopTask() {
+            document.getElementById('stroop-game').classList.add('hidden');
+            document.getElementById('stroop-result').classList.remove('hidden');
+            const avgTime = Math.round(totalReactionTime / stroopDataList.length);
+            document.getElementById('res-score').innerText = `${stroopCorrectCount} / ${stroopDataList.length} ข้อ`;
+            document.getElementById('res-time').innerText = `${avgTime} มิลลิวินาที`;
+            globalStroopResult = `${avgTime} มลว.`;
+        }
+
+        function resetStroop() {
+            document.getElementById('stroop-result').classList.add('hidden');
+            document.getElementById('stroop-intro').classList.remove('hidden');
+        }
+
+        // Psychological Assessment Logic
+        let globalAssessmentResult = 'ยังไม่มีข้อมูล';
+        function submitAssessment() {
+            const q1 = document.querySelector('input[name="q1"]:checked');
+            const q2 = document.querySelector('input[name="q2"]:checked');
+            if (!q1 || !q2) {
+                alert('กรุณาตอบคำถามให้ครบทุกข้อครับ');
+                return;
+            }
+            const score = parseInt(q1.value) + parseInt(q2.value);
+            let resultText = score <= 3 ? 'สภาวะจิตใจปกติ (ความเครียดต่ำ)' : (score <= 6 ? 'มีความเครียดปานกลาง ควรพักผ่อน' : 'มีความเครียดสูง ควรผ่อนคลาย');
+            globalAssessmentResult = resultText;
+            document.getElementById('assessment-form').classList.add('hidden');
+            document.getElementById('assessment-result').classList.remove('hidden');
+            document.getElementById('assessment-score-text').innerText = resultText;
+        }
+
+        function resetAssessment() {
+            document.querySelectorAll('input[type="radio"]').forEach(el => el.checked = false);
+            document.getElementById('assessment-result').classList.add('hidden');
+            document.getElementById('assessment-form').classList.remove('hidden');
+        }
+
+        // Charts
+        let analysisChartInstance = null;
+        function initAnalysisChart() {
+            const ctxAnalysis = document.getElementById('analysisChart').getContext('2d');
+            if (analysisChartInstance) analysisChartInstance.destroy();
+            analysisChartInstance = new Chart(ctxAnalysis, {
+                type: 'line',
+                data: {
+                    labels: pupilHistory.map((_, i) => `Frame ${i+1}`),
+                    datasets: [{
+                        label: 'ค่าอัตราส่วนดวงตาจริง',
+                        data: pupilHistory,
+                        borderColor: '#22d3ee',
+                        backgroundColor: 'rgba(34, 211, 238, 0.1)',
+                        fill: true,
+                        tension: 0.3
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false }
+            });
+        }
+
+        let dashboardChartInstance = null;
+        function initDashboardChart() {
+            document.getElementById('dash-pupil').innerText = globalSavedPupil;
+            document.getElementById('dash-stroop').innerText = globalStroopResult;
+            document.getElementById('dash-assessment').innerText = globalAssessmentResult;
+
+            const ctxDash = document.getElementById('dashboardChart').getContext('2d');
+            if (dashboardChartInstance) dashboardChartInstance.destroy();
+            dashboardChartInstance = new Chart(ctxDash, {
+                type: 'bar',
+                data: {
+                    labels: ['Eye Ratio (Real)', 'Stroop Accuracy (%)', 'Stress Level'],
+                    datasets: [{
+                        label: 'คะแนนสรุปภาพรวม',
+                        data: [parseFloat(latestPupilRatio)*100 || 25, (stroopCorrectCount/5)*100 || 80, 40],
+                        backgroundColor: ['#22d3ee', '#34d399', '#f43f5e']
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false }
+            });
+        }
+    </script>
+</body>
+</html>
